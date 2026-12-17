@@ -1,0 +1,20 @@
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# PyInstaller build outputs & large standalone release binaries
+build/
+dist/
+release/
+
+# Local user/test artifacts
+*.log
+*.db
+*.db-wal
+*.db-shm
+_待删除/
+_AI精修成片/

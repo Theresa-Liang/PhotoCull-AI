@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>光影智选 · PhotoCull AI</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" id="btnHome" title="返回项目首页">
+          <span class="brand-icon">◈</span>
+          <span class="brand-name">光影智选</span>
+          <span class="brand-sub">PhotoCull AI</span>
+        </div>
+        <div class="project-pill hidden" id="projectPill">
+          <span class="project-folder-name" id="topFolderName">-</span>
+          <button class="btn btn-xs btn-ghost" id="btnSwitchFolder" title="切换/重新扫描文件夹">切换目录</button>
+        </div>
+      </div>
+
+      <div class="topbar-center hidden" id="topbarControls">
+        <div class="control-group">
+          <span class="ctrl-label">每组保留</span>
+          <div class="seg-control" id="segKeepN">
+            <button data-val="1">1张</button>
+            <button data-val="2" class="active">2张</button>
+            <button data-val="3">3张</button>
+            <button data-val="4">4张</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="ctrl-label">聚类</span>
+          <div class="seg-control" id="segCluster">
+            <button data-val="0.84">严格</button>
+            <button data-val="0.78" class="active">标准</button>
+            <button data-val="0.70">宽松</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="ctrl-label">模式</span>
+          <div class="seg-control" id="segMode">
+            <button data-val="hybrid" class="active">连拍+画面</button>
+            <button data-val="visual">纯画面去重</button>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-accent" id="btnApplyRegroup" title="秒级重算分组，保留已手动锁定的照片">应用分组</button>
+        <button class="btn btn-sm btn-gold-outline" id="btnOpenWeights" title="自定义 AI 评分权重与单组照片数量上限">⚖ 权重与分组</button>
+      </div>
+
+      <div class="topbar-right">
+        <div class="stats-pill hidden" id="topStatsPill">
+          <span class="stat-keep">保留 <strong id="statKeep">0</strong></span>
+          <span class="sep">·</span>
+          <span class="stat-reject">淘汰 <strong id="statReject">0</strong></span>
+          <span class="sep">·</span>
+          <span class="stat-reclaim">可释放 <strong id="statReclaim">0 GB</strong></span>
+        </div>
+        <div class="view-tabs hidden" id="viewTabs">
+          <button class="tab-btn active" data-tab="groups">分组精简</button>
+          <button class="tab-btn" data-tab="all">全部照片</button>
+          <button class="tab-btn" data-tab="retouch">✨ AI 后期精修</button>
+          <button class="tab-btn" data-tab="staging">
+            隔离区 <span class="badge-count" id="stagingTabBadge">0</span>
+          </button>
+        </div>
+        <button class="btn btn-sm btn-danger-outline hidden" id="btnMoveStaging">将淘汰移入 _待删除</button>
+        <button class="btn btn-sm btn-ghost hidden" id="btnExportXmp" title="写入 Adobe XMP 5星/1星评分">导出 XMP</button>
+        <button class="btn btn-sm btn-ghost" id="btnHelp" title="查看快捷键 (?)">快捷键 ?</button>
+      </div>
+    </header>
+
+    <!-- Landing / Welcome View -->
+    <main id="welcomeView" class="welcome-view">
+      <div class="welcome-card">
+        <div class="welcome-hero">
+          <div class="hero-badge">100% 本地离线 · 300GB 级底片秒级去重</div>
+          <h1>把上万张连拍底片，精简成真正能交付的 2–3 张</h1>
+          <p class="hero-desc">
+            直接读取相机 RAW 内嵌高清预览（ARW / CR3 / CR2 / NEF / RAF / DNG / JPG / HEIC），
+            本地 AI 自动识别<strong>连拍相似组、闭眼/半睁、眼部失焦糊片与过曝</strong>，并联动清理同名配对文件。
+          </p>
+        </div>
+
+        <div class="folder-picker-box">
+          <div class="picker-row">
+            <input type="text" id="inputFolderPath" class="input-path" placeholder="粘贴或选择活动照片根目录，例如 D:\婚礼现场\2026-12-17..." />
+            <button class="btn btn-secondary" id="btnBrowseFolder">浏览选择文件夹</button>
+            <button class="btn btn-primary" id="btnStartScan">开始智能筛图</button>
+          </div>
+          <div class="picker-options">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chkRecursive" checked />
+              <span>包含子文件夹（自动跳过 _待删除）</span>
+            </label>
+            <div class="inline-opt">
+              <span>默认每组精选：</span>
+              <select id="welcomeKeepN" class="select-sm">
+                <option value="1">1 张</option>
+                <option value="2" selected>2 张</option>
+                <option value="3">3 张</option>
+                <option value="4">4 张</option>
+              </select>
+            </div>
+            <div class="inline-opt">
+              <span>分组策略：</span>
+              <select id="welcomeMode" class="select-sm">
+                <option value="hybrid" selected>连拍时间 + 画面相似（推荐活动/人像）</option>
+                <option value="visual">纯画面相似去重（适合跨时间整理旧图）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="steps-guide">
+          <div class="guide-item">
+            <div class="guide-num">01</div>
+            <div class="guide-title">极速解析 RAW</div>
+            <div class="guide-text">毫秒级提取内嵌高清预览，RAW+JPG 自动绑定为一个单元，不污染原片。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-num">02</div>
+            <div class="guide-title">AI 抓拍最佳 2–3 张</div>
+            <div class="guide-text">MediaPipe 离线检测人脸眨眼、微笑与眼部焦点锐度，每组高光推荐最佳构图。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-num">03</div>
+            <div class="guide-title">安全移入 _待删除</div>
+            <div class="guide-text">淘汰照片先隔离至 _待删除，支持一键还原或复核后再进系统回收站。</div>
+          </div>
+        </div>
+
+        <div class="recent-section" id="recentSection">
+          <div class="section-head">
+            <h3>最近处理的拍摄项目</h3>
+          </div>
+          <div class="recent-list" id="recentList">
+            <div class="empty-hint">暂无历史项目，选择上方文件夹即可开始。</div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Workspace View (Groups / All Photos / Staging) -->
+    <main id="workspaceView" class="workspace-view hidden">
+      <!-- Scan Progress Banner -->
+      <div class="scan-banner hidden" id="scanBanner">
+        <div class="scan-banner-top">
+          <div class="scan-phase">
+            <span class="pulse-dot"></span>
+            <strong id="scanPhaseText">正在扫描...</strong>
+            <span class="scan-current" id="scanCurrentFile"></span>
+          </div>
+          <div class="scan-metrics">
+            <span id="scanCounts">0 / 0 张</span>
+            <span id="scanSpeed">0 张/秒</span>
+            <span id="scanEta">剩余 --</span>
+            <button class="btn btn-xs btn-danger-outline" id="btnCancelScan">停止扫描</button>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="scanProgressBar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Tab 1: Group Review -->
+      <section id="tabGroups" class="tab-panel group-workspace">
+        <!-- Left: Group Navigator -->
+        <aside class="group-sidebar">
+          <div class="sidebar-filters" id="groupFilterTabs">
+            <button class="filter-chip active" data-filter="multi">多图组 <span id="cntMulti">0</span></button>
+            <button class="filter-chip" data-filter="all">全部 <span id="cntAll">0</span></button>
+            <button class="filter-chip" data-filter="issues">闭眼/糊片</button>
+            <button class="filter-chip" data-filter="singleton">单张 <span id="cntSingle">0</span></button>
+          </div>
+          <div class="group-list" id="groupList"></div>
+          <div class="sidebar-footer">
+            <span id="groupPaginationInfo">共 0 组</span>
+            <div class="mini-pager">
+              <button class="btn btn-xs btn-ghost" id="btnPrevGroupPage">上一批</button>
+              <button class="btn btn-xs btn-ghost" id="btnNextGroupPage">下一批</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center: Group Photo Grid / Large Loupe -->
+        <section class="group-center">
+          <div class="center-toolbar">
+            <div class="group-title-area">
+              <button class="btn btn-xs btn-ghost" id="btnToggleLeft" title="收起/展开左侧分组列表">◧ 列表</button>
+              <h2 id="currentGroupTitle">第 -- 组</h2>
+              <span class="group-meta" id="currentGroupMeta">-</span>
+            </div>
+            <div class="group-actions">
+              <div class="seg-control seg-sm" id="segCenterView">
+                <button data-val="grid" class="active" title="网格浏览 [G]">网格</button>
+                <button data-val="loupe" title="大图精看+底部胶片条 [E]">大图精看</button>
+              </div>
+              <div class="card-size-ctrl" id="cardSizeWrap" title="调整缩略图卡片尺寸">
+                <span>大小</span>
+                <input type="range" id="cardSizeSlider" min="175" max="380" value="250" />
+              </div>
+              <div class="seg-control seg-sm" id="segGroupFilter">
+                <button data-val="all" class="active">全部</button>
+                <button data-val="keep">保留</button>
+                <button data-val="reject">淘汰</button>
+                <button data-val="weighted">加权</button>
+              </div>
+              <div class="seg-control seg-sm" id="segGroupSort">
+                <button data-val="rank" class="active">AI 推荐排序</button>
+                <button data-val="time">拍摄时间顺序</button>
+              </div>
+              <button class="btn btn-xs btn-secondary" id="btnGroupAuto" title="按 AI 推荐重新勾选本组 (A)">AI 重选 [A]</button>
+              <button class="btn btn-xs btn-secondary" id="btnGroupKeepAll">全部保留</button>
+              <button class="btn btn-xs btn-secondary" id="btnGroupCompare" title="并排对比本组前几张 (C)">并排对比 [C]</button>
+              <button class="btn btn-xs btn-keep-outline" id="btnGroupReviewed">标记已复核</button>
+              <button class="btn btn-xs btn-ghost" id="btnToggleRight" title="收起/展开右侧详情栏">详情 ◨</button>
+            </div>
+          </div>
+          <div class="photo-grid" id="groupPhotoGrid"></div>
+          <div class="loupe-container hidden" id="groupLoupeView">
+            <div class="loupe-stage" id="loupeStage">
+              <div class="loupe-top-pill">
+                <div class="loupe-pill-box">
+                  <strong id="loupeFilename">-</strong>
+                  <span id="loupeScoreInfo" class="muted-text">-</span>
+                </div>
+                <div class="loupe-pill-box">
+                  <span id="loupeDecisionBadge" class="badge-decision keep" style="position:static">保留</span>
+                  <span id="loupeZoomHint" class="muted-text">点击/滚轮放大</span>
+                </div>
+              </div>
+              <img id="loupeImg" src="" alt="" draggable="false" />
+              <div class="loupe-floating-bar">
+                <button class="btn btn-xs btn-secondary" id="loupePrevBtn" title="上一张 [←]">← 上一张</button>
+                <button class="btn btn-xs btn-keep" id="loupeKeepBtn">保留 [P]</button>
+                <button class="btn btn-xs btn-reject" id="loupeRejectBtn">淘汰 [X]</button>
+                <button class="btn btn-xs btn-gold-outline" id="loupeBoostBtn" title="人工加权 +15 分并自动设为保留 [S]">★ 人工加权 +15 [S]</button>
+                <button class="btn btn-xs btn-danger-outline" id="loupePenalizeBtn" title="人工降权 -15 分并自动淘汰">降权 -15</button>
+                <button class="btn btn-xs btn-ghost" id="loupeResetWeightBtn" title="清除人工权重 [Shift+S]">重置权重</button>
+                <button class="btn btn-xs btn-accent" id="loupeRetouchBtn" title="进入 AI 后期精修调色与美颜">✨ AI后期</button>
+                <button class="btn btn-xs btn-secondary" id="loupeNextBtn" title="下一张 [→]">下一张 →</button>
+              </div>
+            </div>
+            <div class="loupe-filmstrip" id="loupeFilmstrip"></div>
+          </div>
+        </section>
+
+        <!-- Right: Inspector & 1:1 Eye Focus -->
+        <aside class="inspector-panel" id="inspectorPanel">
+          <div class="inspector-empty" id="inspectorEmpty">点击左侧照片查看 1:1 眼部焦点与 AI 评分详情</div>
+          <div class="inspector-content hidden" id="inspectorContent">
+            <div class="insp-header">
+              <div>
+                <div class="insp-filename" id="inspFilename">-</div>
+                <div class="insp-sub" id="inspSub">-</div>
+              </div>
+              <div class="insp-decision-btns">
+                <button class="btn btn-xs btn-keep" id="inspBtnKeep">保留 [P]</button>
+                <button class="btn btn-xs btn-reject" id="inspBtnReject">淘汰 [X]</button>
+              </div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-title" style="display:flex;justify-content:space-between;align-items:center">
+                <span>人工权重微调</span>
+                <span class="badge-manual-weight" id="inspWeightReadout">0 分</span>
+              </div>
+              <div class="manual-weight-bar" id="inspWeightControls">
+                <button class="weight-btn penalize" data-delta="-15">-15 淘汰</button>
+                <button class="weight-btn penalize" data-delta="-5">-5</button>
+                <button class="weight-btn" data-abs="0">重置 0</button>
+                <button class="weight-btn boost" data-delta="5">+5</button>
+                <button class="weight-btn boost" data-delta="15">★ +15</button>
+                <button class="weight-btn boost" data-abs="30">★★ +30</button>
+              </div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-title">1:1 人脸与眼部焦点放大</div>
+              <div class="face-crops-grid" id="inspFaceCrops"></div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-title">AI 综合评估 (<strong id="inspTotalScore">0</strong> 分)</div>
+              <div class="score-bars" id="inspScoreBars"></div>
+              <div class="tags-wrap" id="inspTags"></div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-title">拍摄参数 & 配对文件</div>
+              <div class="exif-table" id="inspExifTable"></div>
+              <div class="assoc-files" id="inspAssocFiles"></div>
+              <div class="insp-links">
+                <button class="btn btn-xs btn-accent" id="btnJumpToRetouch">✨ 进后期精修</button>
+                <button class="btn btn-xs btn-ghost" id="btnInspectLightbox">大图 100% 检视 [Space]</button>
+                <button class="btn btn-xs btn-ghost" id="btnOpenInExplorer">定位原文件</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Tab 2: All Photos -->
+      <section id="tabAll" class="tab-panel all-workspace hidden">
+        <div class="all-toolbar">
+          <div class="sidebar-filters" id="allFilterTabs">
+            <button class="filter-chip active" data-filter="all">全部照片</button>
+            <button class="filter-chip" data-filter="keep">已保留</button>
+            <button class="filter-chip" data-filter="reject">已淘汰</button>
+            <button class="filter-chip" data-filter="blink">闭眼 / 半睁</button>
+            <button class="filter-chip" data-filter="blur">糊片</button>
+          </div>
+          <div class="all-right-tools">
+            <span class="muted-text" id="allTotalLabel">共 0 张</span>
+            <select id="allSortSelect" class="select-sm">
+              <option value="time">按拍摄时间排序</option>
+              <option value="score_desc">AI 评分从高到低</option>
+              <option value="score_asc">AI 评分从低到高</option>
+              <option value="size_desc">文件体积从大到小</option>
+            </select>
+            <div class="mini-pager">
+              <button class="btn btn-xs btn-secondary" id="btnAllPrevPage">上一页</button>
+              <span id="allPageLabel">1 / 1</span>
+              <button class="btn btn-xs btn-secondary" id="btnAllNextPage">下一页</button>
+            </div>
+          </div>
+        </div>
+        <div class="all-photo-grid" id="allPhotoGrid"></div>
+      </section>
+
+      <!-- Tab 3: Staging (_待删除) -->
+      <section id="tabStaging" class="tab-panel staging-workspace hidden">
+        <div class="staging-container">
+          <div class="staging-summary-cards">
+            <div class="sum-card">
+              <div class="sum-label">已移入 _待删除 照片组</div>
+              <div class="sum-val" id="stgPhotoCount">0 张</div>
+            </div>
+            <div class="sum-card">
+              <div class="sum-label">关联物理文件 (含 RAW/JPG/XMP)</div>
+              <div class="sum-val" id="stgFileCount">0 个</div>
+            </div>
+            <div class="sum-card">
+              <div class="sum-label">当前可回收硬盘空间</div>
+              <div class="sum-val accent" id="stgBytes">0 GB</div>
+            </div>
+          </div>
+
+          <div class="staging-actions-bar">
+            <div class="staging-left-actions">
+              <button class="btn btn-secondary" id="btnOpenStagingDir">打开 _待删除 文件夹</button>
+              <button class="btn btn-secondary" id="btnRestoreAllStaged">全部还原到原目录</button>
+            </div>
+            <div class="staging-right-actions">
+              <button class="btn btn-danger-outline" id="btnPurgeRecycle">安全移入 Windows 回收站</button>
+              <button class="btn btn-danger" id="btnPurgePermanent">彻底永久删除</button>
+            </div>
+          </div>
+
+          <div class="staging-history">
+            <h3>操作记录与一键回滚</h3>
+            <div class="ops-list" id="opsList">
+              <div class="empty-hint">暂无移入记录。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 4: AI Retouch Studio -->
+      <section id="tabRetouch" class="tab-panel retouch-workspace hidden">
+        <!-- Left: Retained / All Photo List -->
+        <aside class="retouch-sidebar">
+          <div class="sidebar-filters" id="retouchListFilter">
+            <button class="filter-chip active" data-filter="keep">已保留照片</button>
+            <button class="filter-chip" data-filter="all">全部照片</button>
+          </div>
+          <div class="group-list" id="retouchPhotoList"></div>
+          <div class="sidebar-footer">
+            <span id="retouchListInfo">0 张</span>
+            <div class="mini-pager">
+              <button class="btn btn-xs btn-ghost" id="btnRetouchPrevPage">上一批</button>
+              <button class="btn btn-xs btn-ghost" id="btnRetouchNextPage">下一批</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center: Interactive Before/After Split-Screen Canvas -->
+        <section class="retouch-center">
+          <div class="center-toolbar">
+            <div class="group-title-area">
+              <strong id="retouchFilename">请选择左侧照片</strong>
+              <span class="badge-face-info" id="retouchFaceBadge">等待加载</span>
+            </div>
+            <div class="group-actions">
+              <button class="btn btn-xs btn-secondary" id="btnHoldOriginal" title="按住鼠标看原片效果">按住对比原片</button>
+              <button class="btn btn-xs btn-secondary active-toggle" id="btnToggleSplit">前后拉杆对比</button>
+              <button class="btn btn-xs btn-secondary" id="btnRetouchZoom">100% 放大看皮肤</button>
+            </div>
+          </div>
+
+          <div class="retouch-stage" id="retouchStage">
+            <div class="retouch-img-box" id="retouchImgBox">
+              <img id="retouchOrigImg" src="" alt="原片" draggable="false" />
+              <img id="retouchEditedImg" src="" alt="AI 精修" draggable="false" />
+            </div>
+            <div class="retouch-split-line" id="retouchSplitHandle" style="left: 50%">
+              <div class="split-knob">⇄</div>
+              <span class="split-label split-left">AI 精修</span>
+              <span class="split-label split-right">原片</span>
+            </div>
+            <div class="retouch-loading-pill hidden" id="retouchLoadingPill">AI 实时精修渲染中...</div>
+          </div>
+
+          <div class="retouch-magic-bar">
+            <button class="btn btn-sm btn-accent" id="btnOneClickAutoP">✨ 一键自动P图</button>
+            <button class="btn btn-sm btn-secondary" id="btnOneClickAutoAdjust">☀ 一键自动调节</button>
+            <button class="btn btn-sm btn-secondary" id="btnOneClickAutoBeauty">💎 一键美颜</button>
+            <button class="btn btn-sm btn-ghost" id="btnOneClickReset">↺ 还原原片</button>
+          </div>
+        </section>
+
+        <!-- Right: Presets, Tone, Beauty & Batch Export -->
+        <aside class="retouch-controls">
+          <div class="retouch-block">
+            <div class="retouch-block-title">一键风格调色</div>
+            <div class="preset-grid" id="retouchPresetGrid"></div>
+            <div class="r-slider-row" style="margin-top:8px">
+              <span>预设强度</span>
+              <input type="range" id="rPresetStrength" data-key="preset_strength" min="0" max="100" value="80" />
+              <span class="r-val" id="val_preset_strength">80%</span>
+            </div>
+          </div>
+
+          <div class="retouch-block">
+            <div class="retouch-block-title">一键自动调节 &amp; 光影色彩</div>
+            <div class="auto-checks">
+              <label class="checkbox-label"><input type="checkbox" id="rAutoTone" data-key="auto_tone" /><span>自动曝光与影调</span></label>
+              <label class="checkbox-label"><input type="checkbox" id="rAutoWb" data-key="auto_wb" /><span>自动白平衡</span></label>
+            </div>
+            <div class="r-sliders-list">
+              <div class="r-slider-row"><span>曝光</span><input type="range" id="rExposure" data-key="exposure" min="-50" max="50" value="0" /><span class="r-val" id="val_exposure">0</span></div>
+              <div class="r-slider-row"><span>高光回拉</span><input type="range" id="rHighlights" data-key="highlights" min="-100" max="100" value="0" /><span class="r-val" id="val_highlights">0</span></div>
+              <div class="r-slider-row"><span>阴影提亮</span><input type="range" id="rShadows" data-key="shadows" min="-100" max="100" value="0" /><span class="r-val" id="val_shadows">0</span></div>
+              <div class="r-slider-row"><span>对比度</span><input type="range" id="rContrast" data-key="contrast" min="-50" max="50" value="0" /><span class="r-val" id="val_contrast">0</span></div>
+              <div class="r-slider-row"><span>色温暖冷</span><input type="range" id="rTemperature" data-key="temperature" min="-50" max="50" value="0" /><span class="r-val" id="val_temperature">0</span></div>
+              <div class="r-slider-row"><span>自然饱和</span><input type="range" id="rVibrance" data-key="vibrance" min="-50" max="50" value="0" /><span class="r-val" id="val_vibrance">0</span></div>
+              <div class="r-slider-row"><span>清晰锐化</span><input type="range" id="rSharpen" data-key="sharpen" min="0" max="100" value="0" /><span class="r-val" id="val_sharpen">0</span></div>
+            </div>
+          </div>
+
+          <div class="retouch-block">
+            <div class="retouch-block-title">人像智能美颜（保留皮肤质感）</div>
+            <div class="r-sliders-list">
+              <div class="r-slider-row"><span>质感磨皮</span><input type="range" id="rBeautySmooth" data-key="beauty_smooth" min="0" max="100" value="0" /><span class="r-val" id="val_beauty_smooth">0</span></div>
+              <div class="r-slider-row"><span>美白匀肤</span><input type="range" id="rBeautyWhiten" data-key="beauty_whiten" min="0" max="100" value="0" /><span class="r-val" id="val_beauty_whiten">0</span></div>
+              <div class="r-slider-row"><span>去黑眼圈</span><input type="range" id="rBeautyEyeBags" data-key="beauty_eye_bags" min="0" max="100" value="0" /><span class="r-val" id="val_beauty_eye_bags">0</span></div>
+              <div class="r-slider-row"><span>眼神提亮</span><input type="range" id="rBeautyEyeBright" data-key="beauty_eye_bright" min="0" max="100" value="0" /><span class="r-val" id="val_beauty_eye_bright">0</span></div>
+              <div class="r-slider-row"><span>润唇美牙</span><input type="range" id="rBeautyLipsTeeth" data-key="beauty_lips_teeth" min="0" max="100" value="0" /><span class="r-val" id="val_beauty_lips_teeth">0</span></div>
+              <div class="r-slider-row"><span>自然瘦脸</span><input type="range" id="rBeautySlim" data-key="beauty_slim" min="0" max="100" value="0" /><span class="r-val" id="val_beauty_slim">0</span></div>
+            </div>
+          </div>
+
+          <div class="retouch-block retouch-export-block">
+            <div class="retouch-block-title">批量同步与成片导出</div>
+            <div class="retouch-btn-pair">
+              <button class="btn btn-xs btn-secondary" id="btnRetouchSave">保存当前参数</button>
+              <button class="btn btn-xs btn-gold-outline" id="btnRetouchApplyAll">同步到全部保留照片</button>
+            </div>
+            <label class="weight-opt-field" style="margin-top:8px">
+              <span>输出画质模式</span>
+              <select id="selExportQuality" class="select-sm">
+                <option value="fast" selected>快速直出 4K (推荐现场交付)</option>
+                <option value="raw_full">RAW 全像素精解 (最高画质，较慢)</option>
+              </select>
+            </label>
+            <button class="btn btn-sm btn-keep" id="btnStartRetouchExport" style="width:100%;margin-top:8px">一键批量导出全部保留成片</button>
+            <div class="retouch-export-progress hidden" id="retouchExportProgress">
+              <div class="progress-track" style="margin-top:8px">
+                <div class="progress-fill" id="retouchExportBar" style="width:0%"></div>
+              </div>
+              <div class="retouch-export-meta">
+                <span id="retouchExportStatus">准备导出...</span>
+                <button class="btn btn-xs btn-danger-outline" id="btnCancelRetouchExport">停止</button>
+              </div>
+            </div>
+            <button class="btn btn-xs btn-ghost" id="btnOpenExportDir" style="width:100%;margin-top:6px">打开 _AI精修成片 文件夹</button>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- Fullscreen Lightbox Modal -->
+    <div id="lightboxModal" class="modal-overlay hidden">
+      <div class="lightbox-shell">
+        <div class="lightbox-top">
+          <div class="lb-info">
+            <strong id="lbFilename">-</strong>
+            <span id="lbMeta" class="muted-text">-</span>
+          </div>
+          <div class="lb-actions">
+            <button class="btn btn-xs btn-secondary" id="lbZoomBtn">缩放: 适应屏幕 (点击图片放大)</button>
+            <button class="btn btn-xs btn-keep" id="lbKeepBtn">保留 [P]</button>
+            <button class="btn btn-xs btn-reject" id="lbRejectBtn">淘汰 [X]</button>
+            <button class="btn btn-xs btn-ghost" id="lbCloseBtn">关闭 [Esc]</button>
+          </div>
+        </div>
+        <div class="lightbox-stage" id="lbStage">
+          <img id="lbImage" src="" alt="Preview" draggable="false" />
+          <div class="lb-face-strip" id="lbFaceStrip"></div>
+        </div>
+        <div class="lightbox-filmstrip" id="lbFilmstrip"></div>
+      </div>
+    </div>
+
+    <!-- Side-by-Side Sync Compare Modal -->
+    <div id="compareModal" class="modal-overlay hidden">
+      <div class="compare-shell">
+        <div class="lightbox-top">
+          <div class="lb-info">
+            <strong>并排同步放大对比</strong>
+            <span class="muted-text">滚动滚轮同步缩放，拖拽同步平移，快速对比眼神光与焦点锐度</span>
+          </div>
+          <div class="lb-actions">
+            <button class="btn btn-xs btn-secondary" id="cmpResetZoom">重置 100% / 适应</button>
+            <button class="btn btn-xs btn-ghost" id="cmpCloseBtn">关闭 [Esc]</button>
+          </div>
+        </div>
+        <div class="compare-grid" id="compareGrid"></div>
+      </div>
+    </div>
+
+    <!-- Shortcuts Help Modal -->
+    <div id="helpModal" class="modal-overlay hidden">
+      <div class="dialog-card">
+        <div class="dialog-header">
+          <h3>摄影师高频快捷键</h3>
+          <button class="btn btn-xs btn-ghost" id="helpCloseBtn">✕</button>
+        </div>
+        <div class="shortcuts-grid">
+          <div><kbd>P</kbd> 或 <kbd>1</kbd></div><div>保留当前照片（并锁定）</div>
+          <div><kbd>X</kbd> 或 <kbd>0</kbd></div><div>淘汰当前照片（并锁定）</div>
+          <div><kbd>S</kbd> / <kbd>Shift+S</kbd></div><div>当前照片人工加权 +15 / 重置权重</div>
+          <div><kbd>G</kbd> / <kbd>E</kbd></div><div>切换 网格模式 / 大图精看模式</div>
+          <div><kbd>←</kbd> / <kbd>→</kbd></div><div>切换上一张 / 下一张照片</div>
+          <div><kbd>↑</kbd> / <kbd>↓</kbd> 或 <kbd>[</kbd> / <kbd>]</kbd></div><div>切换上一组 / 下一组连拍</div>
+          <div><kbd>Space</kbd></div><div>打开 / 关闭全屏大图精查</div>
+          <div><kbd>C</kbd></div><div>并排同步放大对比本组前几张</div>
+          <div><kbd>A</kbd></div><div>按 AI 推荐重选当前组</div>
+          <div><kbd>Ctrl</kbd> + <kbd>Z</kbd></div><div>撤销上一次保留/淘汰操作</div>
+          <div><kbd>?</kbd></div><div>打开快捷键说明</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Weights & Group Cap Modal -->
+    <div id="weightsModal" class="modal-overlay hidden">
+      <div class="dialog-card">
+        <div class="dialog-header">
+          <h3>AI 评分权重与分组上限设置</h3>
+          <button class="btn btn-xs btn-ghost" id="weightsCloseBtn">✕</button>
+        </div>
+        <div class="weight-presets" id="weightPresets">
+          <button class="btn btn-xs btn-secondary" data-preset="balanced">人像活动均衡</button>
+          <button class="btn btn-xs btn-secondary" data-preset="focus">抓拍焦点优先</button>
+          <button class="btn btn-xs btn-secondary" data-preset="expression">人物表情优先</button>
+          <button class="btn btn-xs btn-secondary" data-preset="scenic">风光静物画质</button>
+        </div>
+        <div class="weight-sliders">
+          <div class="weight-slider-row">
+            <span>焦点锐度权重</span>
+            <input type="range" id="wFocus" min="0" max="100" value="42" />
+            <strong id="wFocusVal">42%</strong>
+          </div>
+          <div class="weight-slider-row">
+            <span>睁眼不闭眼权重</span>
+            <input type="range" id="wEye" min="0" max="100" value="32" />
+            <strong id="wEyeVal">32%</strong>
+          </div>
+          <div class="weight-slider-row">
+            <span>微笑表情权重</span>
+            <input type="range" id="wSmile" min="0" max="100" value="14" />
+            <strong id="wSmileVal">14%</strong>
+          </div>
+          <div class="weight-slider-row">
+            <span>曝光均衡权重</span>
+            <input type="range" id="wExposure" min="0" max="100" value="12" />
+            <strong id="wExposureVal">12%</strong>
+          </div>
+        </div>
+        <div class="weight-group-opts">
+          <label class="weight-opt-field">
+            <span>单组最大照片数（防一组过多）</span>
+            <select id="selMaxGroupSize" class="select-sm">
+              <option value="10">最多 10 张/组（推荐大活动）</option>
+              <option value="20" selected>最多 20 张/组（默认）</option>
+              <option value="40">最多 40 张/组</option>
+              <option value="0">不限制单组数量</option>
+            </select>
+          </label>
+          <label class="weight-opt-field">
+            <span>连拍聚类时间窗口</span>
+            <select id="selTimeWindow" class="select-sm">
+              <option value="15">15 秒（严格短连拍）</option>
+              <option value="60">60 秒（标准活动）</option>
+              <option value="90" selected>90 秒（默认）</option>
+              <option value="300">5 分钟（长机位合组）</option>
+            </select>
+          </label>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-secondary" id="weightsCancelBtn">取消</button>
+          <button class="btn btn-accent" id="btnApplyWeights">应用并实时重算</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Confirmation Dialog -->
+    <div id="confirmModal" class="modal-overlay hidden">
+      <div class="dialog-card dialog-sm">
+        <div class="dialog-header">
+          <h3 id="confirmTitle">请确认操作</h3>
+        </div>
+        <p id="confirmMessage" class="dialog-body"></p>
+        <div class="dialog-footer">
+          <button class="btn btn-secondary" id="confirmCancelBtn">取消</button>
+          <button class="btn btn-danger" id="confirmOkBtn">确认执行</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
